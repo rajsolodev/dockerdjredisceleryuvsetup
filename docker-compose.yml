@@ -1,0 +1,66 @@
+services:
+  redis:
+    image: redis:8.2-bookworm
+    container_name: redis_con
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "6379:6379"
+    env_file:
+      - .env
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf
+      - redis_data:/data
+    restart: always
+
+  django_project:
+    container_name: django_con
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: django-img
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - .:/dockerdjredisceleryuvsetup
+      - /dockerdjredisceleryuvsetup/.venv 
+    depends_on:
+      - redis
+    command: >
+      bash -c "
+      uv run manage.py makemigrations &&
+      uv run manage.py migrate &&
+      uv run manage.py runserver 0.0.0.0:8000"
+    restart: always
+
+  celery_worker:
+    container_name: celery_con
+    image: django-img
+    env_file:
+      - .env
+    command: uv run celery -A dockerdjredisceleryuvsetup worker -l info
+    depends_on:
+      - redis
+      - django_project
+    volumes:
+      - .:/dockerdjredisceleryuvsetup
+      - /dockerdjredisceleryuvsetup/.venv 
+    restart: unless-stopped
+
+  celery_beat:
+    container_name: celery_beat_con
+    image: django-img
+    env_file:
+      - .env
+    command: uv run celery -A dockerdjredisceleryuvsetup beat -l info
+    depends_on:
+      - redis
+      - django_project
+    volumes:
+      - .:/dockerdjredisceleryuvsetup
+      - /dockerdjredisceleryuvsetup/.venv 
+    restart: unless-stopped
+
+volumes:
+  redis_data:
